@@ -1,0 +1,21 @@
+
+
+streamlit>=1.39.0
+pandas>=2.2.2
+numpy>=2.1.1
+scikit-learn>=1.5.2
+catboost>=1.2.7
+joblib>=1.4.2
+plotly>=5.24.1
+reportlab>=4.2.5
+openpyxl>=3.1.5
+
+
+@streamlit      → Web application
+@pandas         → Data manipulation
+@numpy          → Numerical operations
+@scikit-learn   → ML models and KMeans
+@joblib         → Save/load trained models
+@plotly         → Dashboard visualizations
+@reportlab      → PDF generation
+@openpyxl       → Excel file support (if dataset is XLSX)

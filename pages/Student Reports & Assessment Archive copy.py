@@ -1,0 +1,345 @@
+import streamlit as st
+import sqlite3
+import pandas as pd
+
+from src.pdf_generator import PDFGenerator
+
+DB_PATH = "artifacts/smartlearn.db"
+
+
+def load_predictions():
+
+    conn = sqlite3.connect(
+        DB_PATH
+    )
+
+    query = """
+    SELECT *
+    FROM prediction_history
+    ORDER BY prediction_id DESC
+    """
+
+    df = pd.read_sql_query(
+        query,
+        conn
+    )
+
+    conn.close()
+
+    return df
+
+
+st.set_page_config(
+    page_title="Student Report",
+    page_icon="📄",
+    layout="wide"
+)
+
+st.title(
+    "📄 Student Assessment Report"
+)
+
+prediction_df = (
+    load_predictions()
+)
+
+
+st.markdown("## 🔍 Search & Filter Assessments")
+
+col1, col2, col3 = st.columns(3)
+
+with col1:
+
+    search_id = st.text_input(
+        "Search Assessment ID"
+    )
+
+with col2:
+
+    selected_group = st.selectbox(
+        "Learner Group",
+        ["All"] +
+        sorted(
+            prediction_df[
+                "learner_group"
+            ].dropna().unique()
+        )
+    )
+
+with col3:
+
+    selected_priority = st.selectbox(
+        "Priority",
+        ["All"] +
+        sorted(
+            prediction_df[
+                "priority"
+            ].dropna().unique()
+        )
+    )
+
+filtered_df = prediction_df.copy()
+
+if search_id:
+
+    filtered_df = (
+        filtered_df[
+            filtered_df[
+                "prediction_id"
+            ]
+            .astype(str)
+            .str.contains(search_id)
+        ]
+    )
+
+if selected_group != "All":
+
+    filtered_df = (
+        filtered_df[
+            filtered_df[
+                "learner_group"
+            ] == selected_group
+        ]
+    )
+
+if selected_priority != "All":
+
+    filtered_df = (
+        filtered_df[
+            filtered_df[
+                "priority"
+            ] == selected_priority
+        ]
+    )
+if prediction_df.empty:
+
+    st.warning(
+        "No assessment records found."
+    )
+
+else:
+
+    st.markdown("---")
+
+    st.subheader(
+        "📚 Assessment Archive"
+    )
+
+    st.subheader(
+    "📚 Assessment Archive"
+    )
+
+# Show latest 5 assessments
+
+latest_five = (
+    filtered_df
+    .sort_values(
+        by="prediction_id",
+        ascending=False
+    )
+    .head(5)
+)
+
+st.dataframe(
+    latest_five,
+    use_container_width=True,
+    hide_index=True
+)
+with st.expander(
+    "📂 View Older Assessments"
+):
+
+    older_assessments = (
+        filtered_df
+        .sort_values(
+            by="prediction_id",
+            ascending=False
+        )
+        .iloc[5:]
+    )
+
+    if not older_assessments.empty:
+
+        st.dataframe(
+            older_assessments,
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+
+        st.info(
+            "No older assessments available."
+        )
+
+
+assessment_options = ["Select Assessment"] + (
+        filtered_df["prediction_id"]
+        .astype(str)
+        .tolist()
+    )
+
+student_id = st.selectbox(
+        "Select Assessment",
+        assessment_options
+    )
+
+if student_id != "Select Assessment":
+
+    report = filtered_df[
+        filtered_df["prediction_id"]
+        == int(student_id)
+    ].iloc[0]
+
+    st.markdown("---")
+
+    st.subheader(
+        "Assessment Summary"
+    )
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        st.info(
+            f"""
+Recommended Action
+
+{report['prediction']}
+"""
+        )
+
+    with col2:
+
+        st.success(
+            f"""
+Learning Status
+
+{report['learning_status']}
+"""
+        )
+
+    col3, col4 = st.columns(2)
+
+    with col3:
+
+        st.warning(
+            f"""
+Support Priority
+
+{report['priority']}
+"""
+        )
+
+    with col4:
+
+        st.success(
+            f"""
+Learner Group
+
+{report['learner_group']}
+"""
+        )
+
+    st.markdown("---")
+
+    st.subheader(
+        "Assessment Metadata"
+    )
+
+    st.write(
+        f"Assessment ID: {report['prediction_id']}"
+    )
+
+    st.write(
+        f"Date Created: {report['created_date']}"
+    )
+
+    st.markdown("---")
+
+    st.subheader(
+        "Intervention Summary"
+    )
+
+    if report["priority"] == "Critical":
+
+        st.error(
+            "Immediate intervention recommended."
+        )
+
+    elif report["priority"] == "High":
+
+        st.warning(
+            "Additional support should be provided."
+        )
+
+    else:
+
+        st.success(
+            "Learner currently making satisfactory progress."
+        )
+
+    if st.button(
+        "📥 Generate Student Report"
+    ):
+
+        report_text = f"""
+SMARTLEARN STUDENT REPORT
+
+=====================================
+
+Assessment ID:
+{report['prediction_id']}
+
+Recommended Action:
+{report['prediction']}
+
+Learning Status:
+{report['learning_status']}
+
+Support Priority:
+{report['priority']}
+
+Learner Group:
+{report['learner_group']}
+
+Date Created:
+{report['created_date']}
+
+=====================================
+
+Generated by SmartLearn AI
+"""
+
+        file_path = (
+            f"artifacts/STUDENT_REPORT_{report['prediction_id']}.pdf"
+        )
+
+        PDFGenerator.generate_report(
+            file_path=file_path,
+            report_text=report_text
+        )
+
+        st.success(
+            "Student Report PDF Generated Successfully"
+        )
+
+        with open(
+            file_path,
+            "rb"
+        ) as pdf_file:
+
+            st.download_button(
+                label="⬇ Download PDF",
+                data=pdf_file.read(),
+                file_name=f"STUDENT_REPORT_{report['prediction_id']}.pdf",
+                mime="application/pdf"
+            )
+
+else:
+
+    st.info(
+        "Please select an assessment to view the report."
+    )
+
+
